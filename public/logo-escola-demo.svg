@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="Escola Espaço Kids">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#7C3AED"/>
+    </linearGradient>
+  </defs>
+  <rect width="200" height="200" rx="44" fill="url(#g)"/>
+  <!-- Foguete (Espaço Kids) -->
+  <g transform="translate(100 96)">
+    <path d="M0 -46c14 8 22 26 22 44 0 10-3 18-7 24H-15c-4-6-7-14-7-24 0-18 8-36 22-44z" fill="#fff"/>
+    <circle cx="0" cy="-8" r="9" fill="#2563EB"/>
+    <path d="M-22 26c-8 2-16 8-18 18 10 0 18-4 22-10zM22 26c8 2 16 8 18 18-10 0-18-4-22-10z" fill="#FBBF24"/>
+    <path d="M-6 40h12l-4 16h-4z" fill="#FBBF24"/>
+  </g>
+  <text x="100" y="176" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" fill="#fff">Espaço Kids</text>
+</svg>

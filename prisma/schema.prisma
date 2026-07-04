@@ -1,0 +1,589 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================
+// MULTI-TENANT — ESCOLAS
+// ============================================================
+
+model Tenant {
+  id           String   @id @default(cuid())
+  name         String
+  slug         String   @unique
+  domain       String?  @unique
+  logoUrl      String?
+  primaryColor String   @default("#F59E0B")
+  phone        String?
+  address      String?
+  city         String?
+  state        String?
+  cnpj         String?  @unique
+  zipCode      String?
+  isActive     Boolean  @default(true)
+  planId       String?
+  plan         Plan?    @relation(fields: [planId], references: [id])
+
+  // Asaas — subconta da escola
+  asaasAccountId   String?  // ID da conta filha no Asaas
+  asaasWalletId    String?  // Wallet ID para split de pagamento
+  asaasApiKey      String?  // Chave de API da subconta
+  asaasOnboarded   Boolean  @default(false)
+
+  // Cobrança SaaS da escola para a plataforma
+  platformCustomerId String? // ID do responsável financeiro da escola no Asaas da plataforma
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  users            UserTenant[]
+  students         Student[]
+  classes          Class[]
+  schoolCalendars  SchoolCalendar[]
+  communications   Communication[]
+  declarations     Declaration[]
+  financialCharges FinancialCharge[]
+  subscriptions    Subscription[]
+  gradeConfigs     GradeConfig[]
+  periods          Period[]
+
+  @@map("tenants")
+}
+
+// ============================================================
+// PLANOS E ASSINATURAS
+// ============================================================
+
+model Plan {
+  id                String   @id @default(cuid())
+  name              String
+  maxStudents       Int
+  maxTeachers       Int
+  priceMonthly      Decimal  @db.Decimal(10, 2) // mensalidade base fixa
+  priceYearly       Decimal  @db.Decimal(10, 2)
+  pricePerStudent   Decimal  @db.Decimal(10, 2) @default(0) // R$ por aluno ativo/mês
+  freeStudentsLimit Int      @default(0)  // qtd de alunos inclusos na mensalidade base
+  features          String[]
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+
+  tenants       Tenant[]
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+model Subscription {
+  id        String             @id @default(cuid())
+  tenantId  String
+  tenant    Tenant             @relation(fields: [tenantId], references: [id])
+  planId    String
+  plan      Plan               @relation(fields: [planId], references: [id])
+  status    SubscriptionStatus @default(ACTIVE)
+  startDate DateTime           @default(now())
+  endDate   DateTime?
+  asaasId   String?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  @@map("subscriptions")
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  INACTIVE
+  TRIAL
+  OVERDUE
+  CANCELLED
+}
+
+// ============================================================
+// USUÁRIOS E PERFIS
+// ============================================================
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  phone         String?
+  cpf           String?   @unique
+  passwordHash  String?
+  isActive      Boolean   @default(true)
+  isSuperAdmin  Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenants          UserTenant[]
+  accounts         Account[]
+  sessions         Session[]
+  teacherClasses   TeacherClass[]
+  attendanceLogs   Attendance[]
+  dailyAgendaItems DailyAgenda[]
+  communications   Communication[]
+  gradeEntries     Grade[]
+
+  @@map("users")
+}
+
+model UserTenant {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  role      UserRole
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, tenantId, role])
+  @@map("user_tenants")
+}
+
+enum UserRole {
+  ADMIN_ESCOLA
+  DIRETOR
+  COORDENADOR
+  PROFESSOR
+  SECRETARIA
+  RESPONSAVEL
+  ALUNO
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ============================================================
+// ALUNOS E RESPONSÁVEIS
+// ============================================================
+
+model Student {
+  id             String   @id @default(cuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id])
+  name           String
+  birthDate      DateTime
+  photoUrl       String?
+  gender         Gender?
+  cpf            String?
+  rg             String?
+  sus            String?
+  bolsaFamilia   Boolean  @default(false)
+  nisNumber      String?
+  address        String?
+  city           String?
+  state          String?
+  zipCode        String?
+  bloodType      String?
+  allergies      String?
+  medications    String?
+  observations   String?
+  enrollmentCode String   @unique @default(cuid())
+  isActive       Boolean  @default(true)
+  enrolledAt     DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  responsibles     ResponsibleStudent[]
+  classEnrollments ClassStudent[]
+  grades           Grade[]
+  attendances      Attendance[]
+  declarations     Declaration[]
+  financialCharges FinancialCharge[]
+
+  @@map("students")
+}
+
+model Responsible {
+  id            String   @id @default(cuid())
+  name          String
+  email         String?
+  phone         String
+  cpf           String?
+  relationship  String
+  isMainContact Boolean  @default(false)
+  userId        String?
+  createdAt     DateTime @default(now())
+
+  students ResponsibleStudent[]
+
+  @@map("responsibles")
+}
+
+model ResponsibleStudent {
+  id            String      @id @default(cuid())
+  responsibleId String
+  responsible   Responsible @relation(fields: [responsibleId], references: [id])
+  studentId     String
+  student       Student     @relation(fields: [studentId], references: [id])
+  canPickup     Boolean     @default(true)
+
+  @@unique([responsibleId, studentId])
+  @@map("responsible_students")
+}
+
+enum Gender {
+  MASCULINO
+  FEMININO
+  OUTRO
+}
+
+// ============================================================
+// TURMAS
+// ============================================================
+
+model Class {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  name        String
+  grade       String
+  shift       Shift    @default(MANHA)
+  year        Int      @default(2025)
+  maxStudents Int      @default(30)
+  room        String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  students     ClassStudent[]
+  teachers     TeacherClass[]
+  dailyAgendas DailyAgenda[]
+  grades       Grade[]
+  attendances  Attendance[]
+
+  @@map("classes")
+}
+
+model ClassStudent {
+  id         String   @id @default(cuid())
+  classId    String
+  class      Class    @relation(fields: [classId], references: [id])
+  studentId  String
+  student    Student  @relation(fields: [studentId], references: [id])
+  enrolledAt DateTime @default(now())
+  isActive   Boolean  @default(true)
+
+  @@unique([classId, studentId])
+  @@map("class_students")
+}
+
+model TeacherClass {
+  id        String  @id @default(cuid())
+  classId   String
+  class     Class   @relation(fields: [classId], references: [id])
+  teacherId String
+  teacher   User    @relation(fields: [teacherId], references: [id])
+  subject   String?
+  isMain    Boolean @default(false)
+
+  @@unique([classId, teacherId, subject])
+  @@map("teacher_classes")
+}
+
+enum Shift {
+  MANHA
+  TARDE
+  NOITE
+  INTEGRAL
+}
+
+// ============================================================
+// PERÍODO LETIVO
+// ============================================================
+
+model Period {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  name      String
+  startDate DateTime
+  endDate   DateTime
+  year      Int
+  isActive  Boolean  @default(true)
+
+  gradeConfigs GradeConfig[]
+  grades       Grade[]
+
+  @@map("periods")
+}
+
+model GradeConfig {
+  id              String  @id @default(cuid())
+  tenantId        String
+  tenant          Tenant  @relation(fields: [tenantId], references: [id])
+  periodId        String
+  period          Period  @relation(fields: [periodId], references: [id])
+  minPassingGrade Decimal @db.Decimal(5, 2) @default(6.0)
+  maxGrade        Decimal @db.Decimal(5, 2) @default(10.0)
+  useLetterGrade  Boolean @default(false)
+
+  @@map("grade_configs")
+}
+
+// ============================================================
+// NOTAS E FREQUÊNCIA
+// ============================================================
+
+model Grade {
+  id          String    @id @default(cuid())
+  studentId   String
+  student     Student   @relation(fields: [studentId], references: [id])
+  classId     String
+  class       Class     @relation(fields: [classId], references: [id])
+  periodId    String
+  period      Period    @relation(fields: [periodId], references: [id])
+  subject     String
+  value       Decimal   @db.Decimal(5, 2)
+  type        GradeType @default(PROVA)
+  description String?
+  date        DateTime  @default(now())
+  teacherId   String
+  teacher     User      @relation(fields: [teacherId], references: [id])
+
+  @@map("grades")
+}
+
+enum GradeType {
+  PROVA
+  TRABALHO
+  PARTICIPACAO
+  RECUPERACAO
+  FINAL
+}
+
+model Attendance {
+  id        String           @id @default(cuid())
+  studentId String
+  student   Student          @relation(fields: [studentId], references: [id])
+  classId   String
+  class     Class            @relation(fields: [classId], references: [id])
+  date      DateTime
+  status    AttendanceStatus @default(PRESENTE)
+  note      String?
+  teacherId String
+  teacher   User             @relation(fields: [teacherId], references: [id])
+
+  @@unique([studentId, classId, date])
+  @@map("attendances")
+}
+
+enum AttendanceStatus {
+  PRESENTE
+  AUSENTE
+  JUSTIFICADO
+  ATRASADO
+}
+
+// ============================================================
+// AGENDA DO DIA
+// ============================================================
+
+model DailyAgenda {
+  id               String   @id @default(cuid())
+  classId          String
+  class            Class    @relation(fields: [classId], references: [id])
+  teacherId        String
+  teacher          User     @relation(fields: [teacherId], references: [id])
+  date             DateTime
+  subject          String?
+  activitiesDone   String[]
+  activitiesHome   String[]
+  observations     String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([classId, date, subject])
+  @@map("daily_agendas")
+}
+
+// ============================================================
+// CALENDÁRIO ESCOLAR
+// ============================================================
+
+model SchoolCalendar {
+  id          String       @id @default(cuid())
+  tenantId    String
+  tenant      Tenant       @relation(fields: [tenantId], references: [id])
+  title       String
+  description String?
+  date        DateTime
+  endDate     DateTime?
+  type        CalendarType @default(EVENTO)
+  isHoliday   Boolean      @default(false)
+  affectsAll  Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+
+  @@map("school_calendars")
+}
+
+enum CalendarType {
+  FERIADO
+  EVENTO
+  REUNIAO
+  RECESSO
+  PROVA
+  ENTREGA_BOLETIM
+  OUTRO
+}
+
+// ============================================================
+// COMUNICADOS
+// ============================================================
+
+model Communication {
+  id          String    @id @default(cuid())
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+  authorId    String
+  author      User      @relation(fields: [authorId], references: [id])
+  title       String
+  content     String    @db.Text
+  targetRole  UserRole?
+  targetClass String?
+  isPinned    Boolean   @default(false)
+  publishAt   DateTime  @default(now())
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  reads CommunicationRead[]
+
+  @@map("communications")
+}
+
+model CommunicationRead {
+  id              String        @id @default(cuid())
+  communicationId String
+  communication   Communication @relation(fields: [communicationId], references: [id])
+  userId          String
+  readAt          DateTime      @default(now())
+
+  @@unique([communicationId, userId])
+  @@map("communication_reads")
+}
+
+// ============================================================
+// DECLARAÇÕES
+// ============================================================
+
+model Declaration {
+  id           String          @id @default(cuid())
+  tenantId     String?
+  tenant       Tenant?         @relation(fields: [tenantId], references: [id])
+  studentId    String
+  student      Student         @relation(fields: [studentId], references: [id])
+  type         DeclarationType
+  status       RequestStatus   @default(PENDENTE)
+  requestedBy  String
+  requestedAt  DateTime        @default(now())
+  processedAt  DateTime?
+  processedBy  String?
+  fileUrl      String?
+  observations String?
+
+  @@map("declarations")
+}
+
+enum DeclarationType {
+  MATRICULA
+  FREQUENCIA
+  TRANSFERENCIA
+  BOLSA_FAMILIA
+  HISTORICO_ESCOLAR
+  OUTRO
+}
+
+enum RequestStatus {
+  PENDENTE
+  EM_PROCESSAMENTO
+  CONCLUIDO
+  CANCELADO
+  REJEITADO
+}
+
+// ============================================================
+// FINANCEIRO
+// ============================================================
+
+model FinancialCharge {
+  id               String        @id @default(cuid())
+  tenantId         String
+  tenant           Tenant        @relation(fields: [tenantId], references: [id])
+  studentId        String
+  student          Student       @relation(fields: [studentId], references: [id])
+  description      String
+  amount           Decimal       @db.Decimal(10, 2)
+  dueDate          DateTime
+  paidAt           DateTime?
+  paidAmount       Decimal?      @db.Decimal(10, 2)
+  status           PaymentStatus @default(PENDENTE)
+  type             ChargeType    @default(MENSALIDADE)
+  asaasChargeId    String?
+  asaasPaymentLink String?
+  boletoUrl        String?
+  pixCode          String?
+  pixQrCode        String?
+  invoiceUrl       String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@map("financial_charges")
+}
+
+enum PaymentStatus {
+  PENDENTE
+  PAGO
+  VENCIDO
+  CANCELADO
+  ESTORNADO
+  PARCIALMENTE_PAGO
+}
+
+enum ChargeType {
+  MENSALIDADE
+  MATRICULA
+  MATERIAL
+  UNIFORME
+  EVENTO
+  OUTRO
+}
