@@ -50,6 +50,8 @@ model Tenant {
   subscriptions    Subscription[]
   gradeConfigs     GradeConfig[]
   periods          Period[]
+  surveys          Survey[]
+  reportRequests   ReportRequest[]
 
   @@map("tenants")
 }
@@ -230,6 +232,7 @@ model Student {
   attendances      Attendance[]
   declarations     Declaration[]
   financialCharges FinancialCharge[]
+  reportRequests   ReportRequest[]
 
   @@map("students")
 }
@@ -577,6 +580,68 @@ enum PaymentStatus {
   CANCELADO
   ESTORNADO
   PARCIALMENTE_PAGO
+}
+
+// ============================================================
+// PESQUISAS (diretoria -> responsáveis)
+// ============================================================
+
+model Survey {
+  id          String    @id @default(cuid())
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+  title       String
+  description String?   @db.Text
+  eventDate   DateTime?
+  startsAt    DateTime  @default(now()) // início da coleta de respostas
+  endsAt      DateTime? // término (inclusive); null = sem prazo
+  isActive    Boolean   @default(true)
+  createdBy   String
+  createdAt   DateTime  @default(now())
+
+  responses SurveyResponse[]
+
+  @@map("surveys")
+}
+
+model SurveyResponse {
+  id        String   @id @default(cuid())
+  surveyId  String
+  survey    Survey   @relation(fields: [surveyId], references: [id])
+  userId    String
+  rating    Int // 1 a 5
+  comment   String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@unique([surveyId, userId])
+  @@map("survey_responses")
+}
+
+// ============================================================
+// SOLICITAÇÕES DE RELATÓRIO (responsável -> professor)
+// ============================================================
+
+model ReportRequest {
+  id          String        @id @default(cuid())
+  tenantId    String
+  tenant      Tenant        @relation(fields: [tenantId], references: [id])
+  studentId   String
+  student     Student       @relation(fields: [studentId], references: [id])
+  type        ReportType
+  status      RequestStatus @default(PENDENTE)
+  note        String?       @db.Text // observação do responsável ao solicitar
+  response    String?       @db.Text // relatório escrito pelo professor
+  requestedBy String // userId do responsável
+  respondedBy String? // userId do professor
+  respondedAt DateTime?
+  createdAt   DateTime      @default(now())
+
+  @@map("report_requests")
+}
+
+enum ReportType {
+  INDIVIDUAL
+  COMPORTAMENTAL
 }
 
 enum ChargeType {

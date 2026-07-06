@@ -96,7 +96,7 @@ export default async function ProfessorHomePage() {
               {teacherClasses.map((tc: (typeof teacherClasses)[0]) => (
                 <div
                   key={tc.id}
-                  className="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 p-4"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-100 bg-gray-50 p-4"
                 >
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-green-100">

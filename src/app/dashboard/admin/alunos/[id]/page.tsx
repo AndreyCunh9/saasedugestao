@@ -9,6 +9,7 @@ import { GraduationCap, Phone, MapPin, ArrowLeft, UserPlus } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { SubmitButton } from "@/components/ui/submit-button"
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
 
@@ -108,9 +109,13 @@ export default async function AlunoDetailPage({
           <form action={setStudentActive}>
             <input type="hidden" name="studentId" value={student.id} />
             <input type="hidden" name="active" value={student.isActive ? "0" : "1"} />
-            <Button type="submit" size="sm" variant={student.isActive ? "destructive" : "success"}>
+            <SubmitButton
+              size="sm"
+              variant={student.isActive ? "destructive" : "success"}
+              pendingText="Processando..."
+            >
               {student.isActive ? "Inativar matrícula" : "Reativar matrícula"}
-            </Button>
+            </SubmitButton>
           </form>
         </div>
       </div>
@@ -271,7 +276,7 @@ export default async function AlunoDetailPage({
                 )}
 
                 <div className="flex justify-end">
-                  <Button type="submit" size="sm">Salvar responsável</Button>
+                  <SubmitButton size="sm" pendingText="Salvando...">Salvar responsável</SubmitButton>
                 </div>
               </form>
             </details>

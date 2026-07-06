@@ -4,6 +4,7 @@ import { redirect } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { SubmitButton } from "@/components/ui/submit-button"
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
 
@@ -135,7 +136,7 @@ export default async function NovaCobrancaPage() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-gray-700">
                   Valor (R$) <span className="text-red-500">*</span>
@@ -189,7 +190,7 @@ export default async function NovaCobrancaPage() {
               <Link href="/dashboard/admin/financeiro">
                 <Button type="button" variant="outline">Cancelar</Button>
               </Link>
-              <Button type="submit">Gerar cobrança(s)</Button>
+              <SubmitButton pendingText="Gerando...">Gerar cobrança(s)</SubmitButton>
             </div>
           </form>
         </CardContent>

@@ -18,42 +18,54 @@ export default async function AlunosPage({
   const params = await searchParams
   const search = typeof params.search === "string" ? params.search : ""
   const statusFilter = typeof params.status === "string" ? params.status : "ativos"
+  const PER_PAGE = 10
+  const page = Math.max(1, parseInt(typeof params.page === "string" ? params.page : "1", 10) || 1)
 
-  const students = await db.student.findMany({
-    where: {
-      tenantId: session.user.tenantId,
-      ...(statusFilter === "ativos"
-        ? { isActive: true }
-        : statusFilter === "inativos"
-          ? { isActive: false }
-          : {}),
-      ...(search
-        ? {
-            name: { contains: search, mode: "insensitive" },
-          }
+  const where = {
+    tenantId: session.user.tenantId,
+    ...(statusFilter === "ativos"
+      ? { isActive: true }
+      : statusFilter === "inativos"
+        ? { isActive: false }
         : {}),
-    },
-    include: {
-      classEnrollments: {
-        where: { isActive: true },
-        include: { class: { select: { name: true } } },
-        take: 1,
+    ...(search
+      ? {
+          name: { contains: search, mode: "insensitive" as const },
+        }
+      : {}),
+  }
+
+  const [students, totalCount] = await Promise.all([
+    db.student.findMany({
+      where,
+      include: {
+        classEnrollments: {
+          where: { isActive: true },
+          include: { class: { select: { name: true } } },
+          take: 1,
+        },
+        responsibles: {
+          where: { responsible: { isMainContact: true } },
+          include: { responsible: { select: { name: true, phone: true } } },
+          take: 1,
+        },
       },
-      responsibles: {
-        where: { responsible: { isMainContact: true } },
-        include: { responsible: { select: { name: true, phone: true } } },
-        take: 1,
-      },
-    },
-    orderBy: { name: "asc" },
-  })
+      orderBy: { name: "asc" },
+      skip: (page - 1) * PER_PAGE,
+      take: PER_PAGE,
+    }),
+    db.student.count({ where }),
+  ])
+  const totalPages = Math.max(1, Math.ceil(totalCount / PER_PAGE))
+  const pageUrl = (p: number) =>
+    `/dashboard/admin/alunos?status=${statusFilter}&page=${p}${search ? `&search=${encodeURIComponent(search)}` : ""}`
 
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Alunos</h1>
-          <p className="text-sm text-gray-500">{students.length} aluno(s) cadastrado(s)</p>
+          <p className="text-sm text-gray-500">{totalCount} aluno(s) cadastrado(s)</p>
         </div>
         <Link href="/dashboard/admin/alunos/novo">
           <Button>
@@ -202,6 +214,37 @@ export default async function AlunosPage({
           )}
         </CardContent>
       </Card>
+
+      {/* Paginação */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between">
+          <p className="text-xs text-gray-500">
+            Página {page} de {totalPages} • {totalCount} aluno(s)
+          </p>
+          <div className="flex gap-2">
+            {page > 1 ? (
+              <Link
+                href={pageUrl(page - 1)}
+                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+              >
+                ← Anterior
+              </Link>
+            ) : (
+              <span className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-300">← Anterior</span>
+            )}
+            {page < totalPages ? (
+              <Link
+                href={pageUrl(page + 1)}
+                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Próxima →
+              </Link>
+            ) : (
+              <span className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-300">Próxima →</span>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

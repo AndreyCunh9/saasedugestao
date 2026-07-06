@@ -118,12 +118,12 @@ async function main() {
   // ── ESCOLA DEMO ──────────────────────────────────────────
   const escolaDemo = await db.tenant.upsert({
     where: { slug: "escola-demo" },
-    update: { domain: "escolaespacokids.com.br", logoUrl: "/logo-escola-demo.svg" },
+    update: { domain: "escolaespacokids.com.br", logoUrl: "/logo-espaco-kids.png" },
     create: {
       name: "Escola Espaço Kids",
       slug: "escola-demo",
       domain: "escolaespacokids.com.br",
-      logoUrl: "/logo-escola-demo.svg",
+      logoUrl: "/logo-espaco-kids.png",
       primaryColor: "#2563EB",
       phone: "(71) 3000-0000",
       address: "Rua das Flores, 100",
@@ -504,7 +504,7 @@ async function main() {
       for (const [i, a] of alunos1A.entries()) {
         let status = "PRESENTE"
         if ((i + di) % 17 === 0) status = "AUSENTE"
-        else if ((i + di) % 13 === 0) status = "ATRASADO"
+        else if ((i + di) % 13 === 0) status = "JUSTIFICADO"
         chamadas.push({
           studentId: a.id,
           classId: turma.id,
@@ -688,6 +688,41 @@ async function main() {
       ],
     })
     console.log("✅ Declarações criadas")
+  }
+
+  // ── PESQUISA DEMO ────────────────────────────────────────
+  const totalPesquisas = await db.survey.count({ where: { tenantId: escolaDemo.id } })
+  if (totalPesquisas === 0) {
+    await db.survey.create({
+      data: {
+        tenantId: escolaDemo.id,
+        title: "O que acharam da Festa da Família?",
+        description:
+          "Queremos saber a opinião das famílias sobre a nossa Festa da Família. Sua avaliação nos ajuda a melhorar os próximos eventos!",
+        eventDate: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
+        startsAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+        endsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        createdBy: diretor.id,
+        isActive: true,
+      },
+    })
+    console.log("✅ Pesquisa demo criada")
+  }
+
+  // ── SOLICITAÇÃO DE RELATÓRIO DEMO ────────────────────────
+  const totalSolicitacoes = await db.reportRequest.count({ where: { tenantId: escolaDemo.id } })
+  if (totalSolicitacoes === 0) {
+    await db.reportRequest.create({
+      data: {
+        tenantId: escolaDemo.id,
+        studentId: aluno.id,
+        type: "COMPORTAMENTAL",
+        status: "PENDENTE",
+        note: "Gostaria de saber como o Pedro tem se comportado nas atividades em grupo.",
+        requestedBy: responsavel.id,
+      },
+    })
+    console.log("✅ Solicitação de relatório demo criada")
   }
 
   console.log("✅ Usuários e dados demo criados")

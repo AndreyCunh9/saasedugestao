@@ -5,6 +5,7 @@ import { attachResponsibleToStudent, parseResponsibleForm } from "@/lib/responsa
 import { ArrowLeft } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { SubmitButton } from "@/components/ui/submit-button"
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
 
@@ -226,7 +227,7 @@ export default async function NovoAlunoPage() {
               <Link href="/dashboard/admin/alunos">
                 <Button type="button" variant="outline">Cancelar</Button>
               </Link>
-              <Button type="submit">Cadastrar aluno</Button>
+              <SubmitButton pendingText="Cadastrando...">Cadastrar aluno</SubmitButton>
             </div>
           </form>
         </CardContent>

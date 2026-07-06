@@ -4,6 +4,7 @@ import { redirect } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { SubmitButton } from "@/components/ui/submit-button"
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
 
@@ -124,7 +125,7 @@ export default async function NovoEventoPage() {
               <Link href="/dashboard/admin/calendario">
                 <Button type="button" variant="outline">Cancelar</Button>
               </Link>
-              <Button type="submit">Adicionar evento</Button>
+              <SubmitButton pendingText="Adicionando...">Adicionar evento</SubmitButton>
             </div>
           </form>
         </CardContent>

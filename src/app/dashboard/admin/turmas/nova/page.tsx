@@ -4,6 +4,7 @@ import { redirect } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { SubmitButton } from "@/components/ui/submit-button"
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
 
@@ -157,7 +158,7 @@ export default async function NovaTurmaPage() {
               <Link href="/dashboard/admin/turmas">
                 <Button type="button" variant="outline">Cancelar</Button>
               </Link>
-              <Button type="submit">Criar turma</Button>
+              <SubmitButton pendingText="Criando...">Criar turma</SubmitButton>
             </div>
           </form>
         </CardContent>

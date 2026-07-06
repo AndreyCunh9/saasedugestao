@@ -29,11 +29,11 @@ const typeColor: Record<string, string> = {
 }
 
 function formatDateBR(date: Date) {
-  return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" }).format(date)
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" }).format(date)
 }
 
 function getMonthLabel(date: Date) {
-  return new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(date)
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", month: "long", year: "numeric" }).format(date)
 }
 
 export default async function CalendarioPage() {
@@ -94,7 +94,7 @@ export default async function CalendarioPage() {
                 >
                   <div className="text-center w-12 flex-shrink-0">
                     <p className="text-lg font-bold text-gray-900">
-                      {new Date(ev.date).getDate().toString().padStart(2, "0")}
+                      {new Date(ev.date).getUTCDate().toString().padStart(2, "0")}
                     </p>
                   </div>
                   <div className="flex-1 min-w-0">

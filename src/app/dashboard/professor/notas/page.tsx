@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import { Star } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { SubmitButton } from "@/components/ui/submit-button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { formatDate } from "@/lib/utils"
@@ -235,7 +236,7 @@ export default async function NotasPage({
                   </p>
 
                   <div className="flex justify-end pt-2">
-                    <Button type="submit" variant="success">Lançar notas</Button>
+                    <SubmitButton variant="success" pendingText="Lançando...">Lançar notas</SubmitButton>
                   </div>
                 </form>
               )}

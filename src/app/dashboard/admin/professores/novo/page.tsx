@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs"
 import { ArrowLeft } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { SubmitButton } from "@/components/ui/submit-button"
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
 
@@ -112,7 +113,7 @@ export default async function NovoProfessorPage() {
               <Link href="/dashboard/admin/professores">
                 <Button type="button" variant="outline">Cancelar</Button>
               </Link>
-              <Button type="submit">Cadastrar professor</Button>
+              <SubmitButton pendingText="Cadastrando...">Cadastrar professor</SubmitButton>
             </div>
           </form>
         </CardContent>

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { SubmitButton } from "@/components/ui/submit-button"
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
 
@@ -80,7 +81,7 @@ export default async function NovoComunicadoPage() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-gray-700">
                   Destinatários
@@ -115,7 +116,7 @@ export default async function NovoComunicadoPage() {
               <Link href="/dashboard/admin/comunicados">
                 <Button type="button" variant="outline">Cancelar</Button>
               </Link>
-              <Button type="submit">Publicar comunicado</Button>
+              <SubmitButton pendingText="Publicando...">Publicar comunicado</SubmitButton>
             </div>
           </form>
         </CardContent>

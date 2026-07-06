@@ -6,14 +6,30 @@ import Link from "next/link"
 import { UserCheck } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { SubmitButton } from "@/components/ui/submit-button"
 import { Badge } from "@/components/ui/badge"
 
 const STATUS_OPTIONS = [
   { value: "PRESENTE", label: "Presente" },
   { value: "AUSENTE", label: "Ausente" },
-  { value: "ATRASADO", label: "Atrasado" },
-  { value: "JUSTIFICADO", label: "Justificado" },
+  { value: "JUSTIFICADO", label: "Falta justificada" },
 ] as const
+
+// Marca visual da frequência no quadro mensal
+function markFor(status?: string): { t: string; cls: string } {
+  switch (status) {
+    case "PRESENTE":
+      return { t: "P", cls: "bg-green-100 text-green-700" }
+    case "AUSENTE":
+      return { t: "F", cls: "bg-red-100 text-red-700" }
+    case "JUSTIFICADO":
+      return { t: "J", cls: "bg-yellow-100 text-yellow-700" }
+    case "ATRASADO": // legado (não é mais lançável): conta como presença
+      return { t: "P", cls: "bg-green-100 text-green-700" }
+    default:
+      return { t: "·", cls: "text-gray-300" }
+  }
+}
 
 function todayISO() {
   const now = new Date()
@@ -33,6 +49,7 @@ export default async function ChamadaPage({
 
   const params = await searchParams
   const dateParam = typeof params.date === "string" ? params.date : todayISO()
+  const salvo = params.salvo === "1"
 
   const teacherClasses = await db.teacherClass.findMany({
     where: { teacherId: session.user.id, class: { isActive: true } },
@@ -59,6 +76,40 @@ export default async function ChamadaPage({
     : []
   const existingByStudent = new Map(existing.map((a) => [a.studentId, a.status]))
 
+  // Frequência do mês inteiro (mês do "date" selecionado), por aluno
+  const [yy, mm] = dateParam.split("-").map(Number)
+  const monthStart = new Date(Date.UTC(yy, mm - 1, 1))
+  const monthEnd = new Date(Date.UTC(yy, mm, 1))
+  const monthAttendance = selectedClass
+    ? await db.attendance.findMany({
+        where: { classId: selectedClass.id, date: { gte: monthStart, lt: monthEnd } },
+        orderBy: { date: "asc" },
+      })
+    : []
+  const dayNums = Array.from(
+    new Set(monthAttendance.map((a) => new Date(a.date).getUTCDate()))
+  ).sort((a, b) => a - b)
+  const attMap = new Map<string, string>()
+  for (const a of monthAttendance) {
+    attMap.set(`${a.studentId}:${new Date(a.date).getUTCDate()}`, a.status)
+  }
+  const monthLabel = new Date(`${dateParam}T12:00:00`).toLocaleDateString("pt-BR", {
+    month: "long",
+    year: "numeric",
+  })
+  const tally = (studentId: string) => {
+    let presencas = 0
+    let faltas = 0
+    let justificadas = 0
+    for (const d of dayNums) {
+      const s = attMap.get(`${studentId}:${d}`)
+      if (s === "PRESENTE" || s === "ATRASADO") presencas++
+      else if (s === "AUSENTE") faltas++
+      else if (s === "JUSTIFICADO") justificadas++
+    }
+    return { presencas, faltas, justificadas }
+  }
+
   async function saveAttendance(formData: FormData) {
     "use server"
     const sess = await auth()
@@ -75,7 +126,7 @@ export default async function ChamadaPage({
     if (!link) return
 
     const date = new Date(dateStr)
-    const validStatus = ["PRESENTE", "AUSENTE", "ATRASADO", "JUSTIFICADO"]
+    const validStatus = ["PRESENTE", "AUSENTE", "JUSTIFICADO"]
 
     const enrolled = await db.classStudent.findMany({
       where: { classId, isActive: true },
@@ -96,6 +147,7 @@ export default async function ChamadaPage({
       })
     }
     revalidatePath("/dashboard/professor/chamada")
+    redirect(`/dashboard/professor/chamada?classId=${classId}&date=${dateStr}&salvo=1`)
   }
 
   return (
@@ -104,6 +156,15 @@ export default async function ChamadaPage({
         <h1 className="text-2xl font-bold text-gray-900">Chamada</h1>
         <p className="text-sm text-gray-500">Registre a frequência dos alunos</p>
       </div>
+
+      {salvo && (
+        <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-700">
+          <svg className="h-5 w-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+          </svg>
+          Chamada salva com sucesso!
+        </div>
+      )}
 
       {/* Seletor de turma e data */}
       <form method="GET" className="flex flex-wrap items-end gap-3">
@@ -141,6 +202,7 @@ export default async function ChamadaPage({
           </CardContent>
         </Card>
       ) : (
+        <>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>
@@ -185,12 +247,77 @@ export default async function ChamadaPage({
                   <Link href="/dashboard/professor">
                     <Button type="button" variant="outline">Cancelar</Button>
                   </Link>
-                  <Button type="submit" variant="success">Salvar chamada</Button>
+                  <SubmitButton variant="success" pendingText="Salvando chamada...">Salvar chamada</SubmitButton>
                 </div>
               </form>
             )}
           </CardContent>
         </Card>
+
+        {/* Frequência do mês inteiro, por aluno */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="capitalize">Frequência do mês — {monthLabel}</CardTitle>
+            <p className="text-xs text-gray-400">
+              P = Presente · F = Falta · J = Falta justificada · · = sem registro
+            </p>
+          </CardHeader>
+          <CardContent className="p-0">
+            {students.length === 0 || dayNums.length === 0 ? (
+              <p className="py-8 text-center text-sm text-gray-500">
+                Nenhuma chamada registrada neste mês.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-gray-100 bg-gray-50">
+                    <tr>
+                      <th className="sticky left-0 z-10 bg-gray-50 px-4 py-2 text-left font-medium text-gray-700">
+                        Aluno
+                      </th>
+                      {dayNums.map((d) => (
+                        <th key={d} className="px-2 py-2 text-center font-medium text-gray-500">
+                          {d}
+                        </th>
+                      ))}
+                      <th className="px-3 py-2 text-center font-medium text-green-700">P</th>
+                      <th className="px-3 py-2 text-center font-medium text-red-700">F</th>
+                      <th className="px-3 py-2 text-center font-medium text-yellow-700">J</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {students.map((cs) => {
+                      const t = tally(cs.studentId)
+                      return (
+                        <tr key={cs.studentId} className="hover:bg-gray-50">
+                          <td className="sticky left-0 z-10 bg-white px-4 py-2 font-medium text-gray-900">
+                            {cs.student.name}
+                          </td>
+                          {dayNums.map((d) => {
+                            const mark = markFor(attMap.get(`${cs.studentId}:${d}`))
+                            return (
+                              <td key={d} className="px-2 py-2 text-center">
+                                <span
+                                  className={`inline-flex h-6 w-6 items-center justify-center rounded text-xs font-semibold ${mark.cls}`}
+                                >
+                                  {mark.t}
+                                </span>
+                              </td>
+                            )
+                          })}
+                          <td className="px-3 py-2 text-center font-semibold text-green-700">{t.presencas}</td>
+                          <td className="px-3 py-2 text-center font-semibold text-red-700">{t.faltas}</td>
+                          <td className="px-3 py-2 text-center font-semibold text-yellow-700">{t.justificadas}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+        </>
       )}
     </div>
   )

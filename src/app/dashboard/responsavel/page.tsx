@@ -1,21 +1,27 @@
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { redirect } from "next/navigation"
+import { revalidatePath } from "next/cache"
 import Link from "next/link"
-import { formatDate } from "@/lib/utils"
+import { formatDate, brTodayUtcRange } from "@/lib/utils"
 import {
   FileText,
   BarChart2,
   Calendar,
   ClipboardList,
   Clock,
+  Star,
+  CheckCircle,
 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { SubmitButton } from "@/components/ui/submit-button"
 
 export default async function ResponsavelHomePage() {
   const session = await auth()
   if (!session) redirect("/login")
+
+  const { start: hojeInicio, end: hojeFim } = brTodayUtcRange()
 
   const responsible = await db.responsible.findFirst({
     where: { userId: session.user.id },
@@ -31,10 +37,7 @@ export default async function ResponsavelHomePage() {
                     include: {
                       dailyAgendas: {
                         where: {
-                          date: {
-                            gte: new Date(new Date().setHours(0, 0, 0, 0)),
-                            lte: new Date(new Date().setHours(23, 59, 59, 999)),
-                          },
+                          date: { gte: hojeInicio, lt: hojeFim },
                         },
                         take: 1,
                       },
@@ -72,6 +75,61 @@ export default async function ResponsavelHomePage() {
     : []
 
   const userName = session.user.name?.split(" ")[0] ?? "Responsável"
+
+  // Pesquisas em período de coleta + respostas já dadas por este responsável.
+  // Término inclusivo: no último dia a pesquisa ainda aparece.
+  const inicioDeHoje = new Date()
+  inicioDeHoje.setHours(0, 0, 0, 0)
+  const surveys = session.user.tenantId
+    ? await db.survey.findMany({
+        where: {
+          tenantId: session.user.tenantId,
+          isActive: true,
+          startsAt: { lte: new Date() },
+          OR: [{ endsAt: null }, { endsAt: { gte: inicioDeHoje } }],
+        },
+        orderBy: { createdAt: "desc" },
+        take: 3,
+      })
+    : []
+  const myResponses = surveys.length
+    ? await db.surveyResponse.findMany({
+        where: { userId: session.user.id, surveyId: { in: surveys.map((s) => s.id) } },
+      })
+    : []
+  const respondedIds = new Set(myResponses.map((r) => r.surveyId))
+
+  async function respondSurvey(formData: FormData) {
+    "use server"
+    const sess = await auth()
+    if (!sess?.user.tenantId) return
+
+    const surveyId = (formData.get("surveyId") as string) || ""
+    const rating = parseInt(formData.get("rating") as string, 10)
+    const comment = ((formData.get("comment") as string) || "").trim() || null
+    if (!surveyId || Number.isNaN(rating) || rating < 1 || rating > 5) return
+
+    // Garante que a pesquisa é da escola do responsável e está no período de coleta
+    const corte = new Date()
+    corte.setHours(0, 0, 0, 0)
+    const survey = await db.survey.findFirst({
+      where: {
+        id: surveyId,
+        tenantId: sess.user.tenantId,
+        isActive: true,
+        startsAt: { lte: new Date() },
+        OR: [{ endsAt: null }, { endsAt: { gte: corte } }],
+      },
+    })
+    if (!survey) return
+
+    await db.surveyResponse.upsert({
+      where: { surveyId_userId: { surveyId, userId: sess.user.id } },
+      update: { rating, comment },
+      create: { surveyId, userId: sess.user.id, rating, comment },
+    })
+    revalidatePath("/dashboard/responsavel")
+  }
 
   return (
     <div className="p-6 space-y-6">
@@ -197,6 +255,79 @@ export default async function ResponsavelHomePage() {
           </div>
         </div>
       </div>
+
+      {/* Pesquisas da escola */}
+      {surveys.length > 0 && (
+        <div className="space-y-4">
+          <h2 className="text-lg font-semibold text-gray-900">A escola quer ouvir você</h2>
+          {surveys.map((survey) => {
+            const answered = respondedIds.has(survey.id)
+            return (
+              <Card key={survey.id}>
+                <CardHeader>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <CardTitle>{survey.title}</CardTitle>
+                      {survey.description && (
+                        <p className="mt-1 text-sm text-gray-500">{survey.description}</p>
+                      )}
+                      {survey.eventDate && (
+                        <p className="mt-0.5 text-xs text-gray-400">
+                          Evento em {formatDate(survey.eventDate)}
+                        </p>
+                      )}
+                    </div>
+                    {answered && (
+                      <span className="flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700">
+                        <CheckCircle className="h-3.5 w-3.5" />
+                        Respondida
+                      </span>
+                    )}
+                  </div>
+                </CardHeader>
+                {!answered && (
+                  <CardContent>
+                    <form action={respondSurvey} className="space-y-3">
+                      <input type="hidden" name="surveyId" value={survey.id} />
+                      <div>
+                        <p className="mb-1.5 text-sm font-medium text-gray-700">Sua avaliação</p>
+                        <div className="flex gap-4">
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <label
+                              key={n}
+                              className="flex cursor-pointer flex-col items-center gap-1 text-xs text-gray-600"
+                            >
+                              <input
+                                type="radio"
+                                name="rating"
+                                value={n}
+                                required
+                                className="h-4 w-4 border-gray-300"
+                              />
+                              <span className="flex items-center gap-0.5">
+                                {n} <Star className="h-3 w-3 text-yellow-500" />
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                      <textarea
+                        name="comment"
+                        rows={2}
+                        placeholder="Deixe um comentário (opcional)"
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      />
+                      <div className="flex justify-end">
+                        <SubmitButton size="sm" pendingText="Enviando...">Enviar resposta</SubmitButton>
+                      </div>
+                    </form>
+                  </CardContent>
+                )}
+              </Card>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

@@ -6,6 +6,7 @@ import Link from "next/link"
 import { BookOpen } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { SubmitButton } from "@/components/ui/submit-button"
 import { Input } from "@/components/ui/input"
 
 function todayISO() {
@@ -26,6 +27,7 @@ export default async function DiarioPage({
 
   const params = await searchParams
   const dateParam = typeof params.date === "string" ? params.date : todayISO()
+  const salvo = params.salvo === "1"
 
   const teacherClasses = await db.teacherClass.findMany({
     where: { teacherId: session.user.id, class: { isActive: true } },
@@ -85,6 +87,9 @@ export default async function DiarioPage({
     })
     revalidatePath("/dashboard/professor/diario")
     revalidatePath("/dashboard/responsavel")
+    redirect(
+      `/dashboard/professor/diario?classId=${classId}&date=${dateStr}&salvo=1`
+    )
   }
 
   return (
@@ -95,6 +100,15 @@ export default async function DiarioPage({
           Registre as atividades do dia — os responsáveis acompanham pela agenda
         </p>
       </div>
+
+      {salvo && (
+        <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-700">
+          <svg className="h-5 w-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+          </svg>
+          Diário salvo com sucesso! Os responsáveis já podem ver na agenda do dia.
+        </div>
+      )}
 
       {/* Seletor de turma e data */}
       <form method="GET" className="flex flex-wrap items-end gap-3">
@@ -194,9 +208,9 @@ export default async function DiarioPage({
                 <Link href="/dashboard/professor">
                   <Button type="button" variant="outline">Cancelar</Button>
                 </Link>
-                <Button type="submit" variant="success">
+                <SubmitButton variant="success" pendingText="Salvando diário...">
                   {existingAgenda ? "Atualizar diário" : "Salvar diário"}
-                </Button>
+                </SubmitButton>
               </div>
             </form>
           </CardContent>

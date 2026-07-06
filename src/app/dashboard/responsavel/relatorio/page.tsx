@@ -1,9 +1,12 @@
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { redirect } from "next/navigation"
+import { revalidatePath } from "next/cache"
 import { ClipboardList, UserCheck, Star, CalendarX } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { SubmitButton } from "@/components/ui/submit-button"
 import { formatDate } from "@/lib/utils"
 import { getResponsibleWithStudents, pickStudent } from "@/lib/responsavel"
 import { StudentSelector } from "@/components/responsavel/student-selector"
@@ -64,6 +67,73 @@ export default async function RelatorioPage({
     .slice(0, 5)
 
   const formatGrade = (n: number) => n.toFixed(1).replace(".", ",")
+
+  // Solicitações de relatório deste aluno feitas por este responsável
+  const myRequests = student
+    ? await db.reportRequest.findMany({
+        where: { studentId: student.id, requestedBy: session.user.id },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+      })
+    : []
+
+  async function requestReport(formData: FormData) {
+    "use server"
+    const sess = await auth()
+    if (!sess?.user.tenantId) return
+
+    const studentId = (formData.get("studentId") as string) || ""
+    const type = formData.get("type") as string
+    const note = ((formData.get("note") as string) || "").trim() || null
+    if (!studentId || !["INDIVIDUAL", "COMPORTAMENTAL"].includes(type)) return
+
+    // Garante que o aluno pertence ao responsável logado e ao tenant da sessão
+    const link = await db.responsibleStudent.findFirst({
+      where: {
+        studentId,
+        responsible: { userId: sess.user.id },
+        student: { tenantId: sess.user.tenantId },
+      },
+    })
+    if (!link) return
+
+    // Evita duplicar solicitação pendente do mesmo tipo
+    const jaPendente = await db.reportRequest.findFirst({
+      where: { studentId, requestedBy: sess.user.id, type: type as any, status: "PENDENTE" },
+    })
+    if (jaPendente) return
+
+    await db.reportRequest.create({
+      data: {
+        tenantId: sess.user.tenantId,
+        studentId,
+        type: type as any,
+        note,
+        requestedBy: sess.user.id,
+        status: "PENDENTE",
+      },
+    })
+    revalidatePath("/dashboard/responsavel/relatorio")
+    revalidatePath("/dashboard/professor/solicitacoes")
+  }
+
+  const reportTypeLabel: Record<string, string> = {
+    INDIVIDUAL: "Relatório Individual",
+    COMPORTAMENTAL: "Relatório Comportamental",
+  }
+  const reportStatusVariant: Record<string, "warning" | "success" | "secondary" | "destructive"> = {
+    PENDENTE: "warning",
+    CONCLUIDO: "success",
+    CANCELADO: "secondary",
+    REJEITADO: "destructive",
+  }
+  const reportStatusLabel: Record<string, string> = {
+    PENDENTE: "Aguardando professor",
+    EM_PROCESSAMENTO: "Em elaboração",
+    CONCLUIDO: "Respondido",
+    CANCELADO: "Cancelado",
+    REJEITADO: "Rejeitado",
+  }
 
   return (
     <div className="p-6 space-y-6">
@@ -227,6 +297,72 @@ export default async function RelatorioPage({
               </CardContent>
             </Card>
           </div>
+
+          {/* Solicitar relatório ao professor */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Solicitar relatório ao professor</CardTitle>
+              <p className="text-xs text-gray-400">
+                A solicitação é enviada ao professor da turma, que elabora e devolve o relatório aqui.
+              </p>
+            </CardHeader>
+            <CardContent>
+              <form action={requestReport} className="flex flex-wrap items-end gap-3">
+                <input type="hidden" name="studentId" value={student.id} />
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-gray-700">Tipo</label>
+                  <select
+                    name="type"
+                    className="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  >
+                    <option value="INDIVIDUAL">Relatório Individual</option>
+                    <option value="COMPORTAMENTAL">Relatório Comportamental</option>
+                  </select>
+                </div>
+                <div className="min-w-[220px] flex-1">
+                  <label className="mb-1.5 block text-sm font-medium text-gray-700">Observação</label>
+                  <input
+                    type="text"
+                    name="note"
+                    placeholder="Alguma informação para o professor? (opcional)"
+                    className="h-10 w-full rounded-lg border border-gray-300 px-3 text-sm placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  />
+                </div>
+                <SubmitButton pendingText="Solicitando...">Solicitar</SubmitButton>
+              </form>
+
+              {myRequests.length > 0 && (
+                <div className="mt-5 space-y-3 border-t border-gray-100 pt-4">
+                  {myRequests.map((r) => (
+                    <div key={r.id} className="rounded-lg border border-gray-100 bg-gray-50 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-medium text-gray-900">
+                          {reportTypeLabel[r.type] ?? r.type}
+                          <span className="ml-2 text-xs font-normal text-gray-400">
+                            {formatDate(r.createdAt)}
+                          </span>
+                        </p>
+                        <Badge variant={reportStatusVariant[r.status] ?? "secondary"}>
+                          {reportStatusLabel[r.status] ?? r.status}
+                        </Badge>
+                      </div>
+                      {r.response && (
+                        <div className="mt-2 rounded-lg bg-white p-3 ring-1 ring-gray-100">
+                          <p className="text-xs font-semibold text-gray-500">Resposta do professor</p>
+                          <p className="mt-1 whitespace-pre-line text-sm text-gray-700">{r.response}</p>
+                          {r.respondedAt && (
+                            <p className="mt-1 text-xs text-gray-400">
+                              Enviado em {formatDate(r.respondedAt)}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </>
       )}
     </div>

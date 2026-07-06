@@ -42,7 +42,7 @@ export default async function AgendaEscolarPage() {
   // Agrupa por mês/ano
   const groups = new Map<string, typeof events>()
   for (const event of events) {
-    const key = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(event.date)
+    const key = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", month: "long", year: "numeric" }).format(event.date)
     const list = groups.get(key) ?? []
     list.push(event)
     groups.set(key, list)
@@ -78,10 +78,10 @@ export default async function AgendaEscolarPage() {
                     <div className="flex items-center gap-4">
                       <div className="flex h-12 w-12 flex-col items-center justify-center rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
                         <span className="text-lg font-bold leading-none text-gray-900">
-                          {new Date(event.date).getDate()}
+                          {new Date(event.date).getUTCDate()}
                         </span>
                         <span className="text-[10px] uppercase text-gray-500">
-                          {new Intl.DateTimeFormat("pt-BR", { month: "short" }).format(event.date).replace(".", "")}
+                          {new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", month: "short" }).format(event.date).replace(".", "")}
                         </span>
                       </div>
                       <div>

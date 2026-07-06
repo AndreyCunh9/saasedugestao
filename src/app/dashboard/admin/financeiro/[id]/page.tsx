@@ -6,7 +6,8 @@ import { ArrowLeft, ExternalLink } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { formatCurrency, formatDate } from "@/lib/utils"
+import { SubmitButton } from "@/components/ui/submit-button"
+import { formatCurrency, formatDate, effectiveChargeStatus } from "@/lib/utils"
 import Link from "next/link"
 
 const statusVariant: Record<string, "warning" | "success" | "destructive" | "secondary" | "default"> = {
@@ -91,9 +92,14 @@ export default async function ChargeDetailPage({
       <Card>
         <CardHeader className="flex flex-row items-start justify-between">
           <CardTitle>{charge.description}</CardTitle>
-          <Badge variant={statusVariant[charge.status] ?? "secondary"}>
-            {statusLabel[charge.status] ?? charge.status}
-          </Badge>
+          {(() => {
+            const eff = effectiveChargeStatus(charge.status, charge.dueDate)
+            return (
+              <Badge variant={statusVariant[eff] ?? "secondary"}>
+                {statusLabel[eff] ?? eff}
+              </Badge>
+            )
+          })()}
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-3 text-sm">
@@ -146,14 +152,14 @@ export default async function ChargeDetailPage({
           {(charge.status === "PENDENTE" || charge.status === "VENCIDO") && (
             <div className="flex gap-3 pt-2">
               <form action={markAsPaid}>
-                <Button type="submit" variant="default">
+                <SubmitButton variant="default" pendingText="Registrando...">
                   Registrar como pago
-                </Button>
+                </SubmitButton>
               </form>
               <form action={cancelCharge}>
-                <Button type="submit" variant="outline" className="text-red-600 hover:text-red-700">
+                <SubmitButton variant="outline" className="text-red-600 hover:text-red-700" pendingText="Cancelando...">
                   Cancelar cobrança
-                </Button>
+                </SubmitButton>
               </form>
             </div>
           )}

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import { FileText } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { SubmitButton } from "@/components/ui/submit-button"
 import { Badge } from "@/components/ui/badge"
 import { formatDate } from "@/lib/utils"
 import { getResponsibleWithStudents, pickStudent } from "@/lib/responsavel"
@@ -156,7 +157,7 @@ export default async function ResponsavelDeclaracoesPage({
                   />
                 </div>
 
-                <Button type="submit">Solicitar declaração</Button>
+                <SubmitButton pendingText="Solicitando...">Solicitar declaração</SubmitButton>
               </form>
             </CardContent>
           </Card>

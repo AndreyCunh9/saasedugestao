@@ -5,6 +5,9 @@ import { db } from "@/lib/db"
 import type { UserRole } from "@/generated/prisma/enums"
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
+  // Aceita o host da requisição (necessário para túneis como ngrok e para
+  // implantação atrás de proxy). A URL é derivada de cada requisição.
+  trustHost: true,
   session: { strategy: "jwt" },
   pages: {
     signIn: "/login",

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import { Settings } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { SubmitButton } from "@/components/ui/submit-button"
 import { Input } from "@/components/ui/input"
 
 export default async function ConfiguracoesPage() {
@@ -177,7 +178,7 @@ export default async function ConfiguracoesPage() {
               </div>
             </div>
             <div className="flex justify-end pt-2">
-              <Button type="submit">Salvar alterações</Button>
+              <SubmitButton pendingText="Salvando...">Salvar alterações</SubmitButton>
             </div>
           </form>
         </CardContent>

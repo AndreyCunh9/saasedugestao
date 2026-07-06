@@ -1,7 +1,7 @@
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { redirect } from "next/navigation"
-import { formatCurrency, formatDate } from "@/lib/utils"
+import { formatCurrency, formatDate, startOfToday, effectiveChargeStatus } from "@/lib/utils"
 import { DollarSign, Plus, TrendingUp, AlertCircle, CheckCircle } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -36,18 +36,37 @@ export default async function FinanceiroPage({
   const tenantId = session.user.tenantId
   const params = await searchParams
   const statusFilter = typeof params.status === "string" ? params.status : undefined
+  const startToday = startOfToday()
 
-  const charges = await db.financialCharge.findMany({
-    where: {
-      tenantId,
-      ...(statusFilter ? { status: statusFilter as any } : {}),
-    },
-    include: {
-      student: { select: { name: true, enrollmentCode: true } },
-    },
-    orderBy: { dueDate: "desc" },
-    take: 50,
-  })
+  // "Vencida" é derivada da data: PENDENTE com vencimento anterior a hoje.
+  const whereByFilter: Record<string, any> = {
+    PAGO: { status: "PAGO" },
+    VENCIDO: { status: { in: ["PENDENTE", "VENCIDO"] }, dueDate: { lt: startToday } },
+    PENDENTE: { status: "PENDENTE", dueDate: { gte: startToday } },
+  }
+
+  const PER_PAGE = 10
+  const page = Math.max(1, parseInt(typeof params.page === "string" ? params.page : "1", 10) || 1)
+  const chargesWhere = {
+    tenantId,
+    ...(statusFilter && whereByFilter[statusFilter] ? whereByFilter[statusFilter] : {}),
+  }
+
+  const [charges, chargesCount] = await Promise.all([
+    db.financialCharge.findMany({
+      where: chargesWhere,
+      include: {
+        student: { select: { name: true, enrollmentCode: true } },
+      },
+      orderBy: { dueDate: "desc" },
+      skip: (page - 1) * PER_PAGE,
+      take: PER_PAGE,
+    }),
+    db.financialCharge.count({ where: chargesWhere }),
+  ])
+  const totalPages = Math.max(1, Math.ceil(chargesCount / PER_PAGE))
+  const pageUrl = (p: number) =>
+    `/dashboard/admin/financeiro?page=${p}${statusFilter ? `&status=${statusFilter}` : ""}`
 
   const [totalPaid, totalPending, totalOverdue] = await Promise.all([
     db.financialCharge.aggregate({
@@ -55,11 +74,11 @@ export default async function FinanceiroPage({
       _sum: { paidAmount: true },
     }),
     db.financialCharge.aggregate({
-      where: { tenantId, status: "PENDENTE" },
+      where: { tenantId, status: "PENDENTE", dueDate: { gte: startToday } },
       _sum: { amount: true },
     }),
     db.financialCharge.aggregate({
-      where: { tenantId, status: "VENCIDO" },
+      where: { tenantId, status: { in: ["PENDENTE", "VENCIDO"] }, dueDate: { lt: startToday } },
       _sum: { amount: true },
     }),
   ])
@@ -161,9 +180,14 @@ export default async function FinanceiroPage({
                       <p className="truncate font-medium text-gray-900">{c.student.name}</p>
                       <p className="truncate text-xs text-gray-500">{c.description}</p>
                     </div>
-                    <Badge variant={statusVariant[c.status] ?? "secondary"}>
-                      {statusLabel[c.status] ?? c.status}
-                    </Badge>
+                    {(() => {
+                      const eff = effectiveChargeStatus(c.status, c.dueDate)
+                      return (
+                        <Badge variant={statusVariant[eff] ?? "secondary"}>
+                          {statusLabel[eff] ?? eff}
+                        </Badge>
+                      )
+                    })()}
                   </div>
                   <div className="mt-2 flex items-center justify-between text-sm">
                     <span className="text-gray-500">Venc. {formatDate(c.dueDate)}</span>
@@ -207,9 +231,14 @@ export default async function FinanceiroPage({
                         {formatCurrency(c.amount)}
                       </td>
                       <td className="px-4 py-3">
-                        <Badge variant={statusVariant[c.status] ?? "secondary"}>
-                          {statusLabel[c.status] ?? c.status}
-                        </Badge>
+                        {(() => {
+                          const eff = effectiveChargeStatus(c.status, c.dueDate)
+                          return (
+                            <Badge variant={statusVariant[eff] ?? "secondary"}>
+                              {statusLabel[eff] ?? eff}
+                            </Badge>
+                          )
+                        })()}
                       </td>
                       <td className="px-4 py-3">
                         <Link
@@ -227,6 +256,37 @@ export default async function FinanceiroPage({
           </div>
         </CardContent>
       </Card>
+
+      {/* Paginação */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between">
+          <p className="text-xs text-gray-500">
+            Página {page} de {totalPages} • {chargesCount} cobrança(s)
+          </p>
+          <div className="flex gap-2">
+            {page > 1 ? (
+              <Link
+                href={pageUrl(page - 1)}
+                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+              >
+                ← Anterior
+              </Link>
+            ) : (
+              <span className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-300">← Anterior</span>
+            )}
+            {page < totalPages ? (
+              <Link
+                href={pageUrl(page + 1)}
+                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Próxima →
+              </Link>
+            ) : (
+              <span className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-300">Próxima →</span>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

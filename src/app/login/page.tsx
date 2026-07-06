@@ -12,12 +12,23 @@ export default async function LoginPage({
   const params = await searchParams
   const escolaSlug = typeof params.escola === "string" ? params.escola : undefined
 
-  const escola = escolaSlug
+  let escola = escolaSlug
     ? await db.tenant.findUnique({
         where: { slug: escolaSlug },
         select: { name: true, logoUrl: true, slug: true, isActive: true },
       })
     : null
+
+  // Sem ?escola= na URL: se a plataforma tem UMA única escola ativa,
+  // o login assume a identidade dela automaticamente.
+  if (!escola) {
+    const ativas = await db.tenant.findMany({
+      where: { isActive: true },
+      select: { name: true, logoUrl: true, slug: true, isActive: true },
+      take: 2,
+    })
+    if (ativas.length === 1) escola = ativas[0]
+  }
 
   const escolaValida = escola?.isActive ? escola : null
 
